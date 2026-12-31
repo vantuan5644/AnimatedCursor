@@ -14,7 +14,8 @@ for pet in kitten tiger_2d kitten_2d tiger_chibi kitten_chibi tater; do
   mkdir -p "$TMP/TigerTrail.app/Contents/Resources/Sprites/$pet"
   cp "$ROOT/assets/$pet/"*.png "$TMP/TigerTrail.app/Contents/Resources/Sprites/$pet/"
 done
-xcrun swiftc -O -target "$(uname -m)-apple-macos12.0" -framework Cocoa -framework QuartzCore "$HERE/TigerTrail.swift" -o "$TMP/TigerTrail.app/Contents/MacOS/TigerTrail"
+cp -R "$ROOT/assets/press" "$TMP/TigerTrail.app/Contents/Resources/Sprites/"
+xcrun swiftc -O -target "$(uname -m)-apple-macos12.0" -framework Cocoa -framework QuartzCore "$HERE/TigerTrail.swift" "$HERE/PawTap.swift" -o "$TMP/TigerTrail.app/Contents/MacOS/TigerTrail"
 codesign --force --sign - "$TMP/TigerTrail.app"
 codesign --verify --deep --strict "$TMP/TigerTrail.app"
 # Existing builds remain recoverable rather than silently overwriting them.

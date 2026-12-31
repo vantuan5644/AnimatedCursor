@@ -13,14 +13,14 @@ PALETTES={
  'tiger':dict(ink='#5c3932',body='#ffae59',head='#ffc16c',light='#ffdf9d',shade='#df8548',cream='#fff6df',accent='#ee927b',inner='#f0b1a3',stripe='#96553b',eye='#462537',shine='#fffdf4'),
  'kitten':dict(ink='#292536',body='#4c465f',head='#57516c',light='#9a94ad',shade='#373347',cream='#d5cada',accent='#e9a3b4',inner='#d89db1',stripe='#49445b',eye='#31263b',shine='#fff8e6'),
 }
-def svg(pet, state, frame, direction):
+def svg(pet, state, frame, direction, press=None):
     n=COUNTS[state];t=frame/n;a=math.tau*t;c=PALETTES[pet];cat=pet=='kitten'
     run=state=='run';pounce=state=='pounce';sleep=state=='sleep'
     bounce=(-5.5*(1-math.cos(2*a))/2 if run else -1.1*math.sin(a))
     if pounce:bounce=-15*math.sin(math.pi*t)
     if sleep:bounce=3-1.2*math.sin(a)
     stride=math.sin(a) if run else 0
-    blink=sleep or (state=='idle' and frame in (6,7))
+    blink=(press is not None and press[0][2] >= .8) or sleep or (state=='idle' and frame in (6,7))
     parts=[]
     def add(x):parts.append(x)
     def path(d,fill='none',stroke=None,w=2.6,extra=''):
@@ -95,6 +95,9 @@ def svg(pet, state, frame, direction):
         # Front view: tail appears off one shoulder. Back: body/tail seen from above.
         ty=60+5*math.sin(a*.9)
         td=f'M90,89 Q110,88 112,69 Q111,{ty-8:.2f} 104,{ty-10:.2f}' if not is_back else f'M76,86 Q83,112 106,108 Q118,104 114,{94+5*math.sin(a):.2f}'
+        if press:
+            (reach, lift, spread, dip, swing), leg = press
+            td = f'M90,89 Q{114+10*swing},88 {112+8*swing},69 Q111,{52-14*swing} {104-15*swing},{50-7*swing}'
         if not is_back:tail_path(td)
         # body behind head
         path('M49,79 Q51,68 72,67 Q94,67 96,81 Q103,96 91,105 Q72,115 50,105 Q41,97 49,79 Z',c['body'],c['ink'])
@@ -103,7 +106,12 @@ def svg(pet, state, frame, direction):
             path('M46,78 Q48,70 56,68 L61,79 Q55,82 48,85 Z',c['stripe'])
             path('M96,77 Q94,70 87,68 L81,79 Q90,82 97,85 Z',c['stripe'])
         else:path('M60,94 Q72,88 83,93 Q88,99 83,104 Q71,109 62,104 Z',c['light'],extra='opacity=".42"')
-        paw(55,105,0,4*max(0,stride),False);paw(89,105,0,4*max(0,-stride),False)
+        paw(55,105,0,4*max(0,stride),False)
+        if press:
+            add(leg)
+            group(f'translate({3*reach} {dip}) rotate({5*reach-6*lift} 72 86)')
+        else:
+            paw(89,105,0,4*max(0,-stride),False)
         # head silhouette and ears
         ear(44,40,-1);ear(100,40,1)
         head='M34,53 Q32,37 48,31 Q70,23 96,31 Q116,37 116,55 Q123,76 108,89 Q96,102 72,102 Q45,102 32,89 Q20,74 34,53 Z'
@@ -128,6 +136,8 @@ def svg(pet, state, frame, direction):
         else:
             if cat:path('M53,45 Q71,36 88,43 Q81,44 72,45 Q57,47 53,54 Z',c['light'],extra='opacity=".55"')
             tail_path(td)
+
+        if press: end()
 
     def face_side():
         # Compact feline stance: head wider than torso, very short little paws.

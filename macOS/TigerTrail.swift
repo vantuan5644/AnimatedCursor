@@ -15,9 +15,17 @@ func direction(_ vector: CGPoint) -> Int {
 }
 final class SpriteView: NSView {
     var sprite: NSImage? { didSet { needsDisplay = true } }
+    var mirrored = false
+    var inverted = false
     override var isOpaque: Bool { false }
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        let transform = NSAffineTransform()
+        transform.translateX(by: mirrored ? bounds.width : 0, yBy: inverted ? bounds.height : 0)
+        transform.scaleX(by: mirrored ? -1 : 1, yBy: inverted ? -1 : 1)
+        transform.concat()
         sprite?.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1)
     }
 }
@@ -30,10 +38,9 @@ final class TigerController: NSObject, NSApplicationDelegate {
     private let pets = ["tater","tiger_chibi","kitten_chibi","tiger_2d","kitten_2d","tiger","kitten"]
     private var pet = "tater"
     private var petItems: [NSMenuItem] = []
-    private var size: CGFloat = 88
+    private var size: CGFloat = 72
     private var chaseSpeed: CGFloat = 550
     private var position = NSEvent.mouseLocation
-    private var velocity = CGPoint.zero
     private var lastMouse = NSEvent.mouseLocation
     private var lastTime = CACurrentMediaTime()
     private var lastMovement = CACurrentMediaTime()
@@ -43,6 +50,9 @@ final class TigerController: NSObject, NSApplicationDelegate {
     private var lastFrameKey = ""
     private var sprites = [String:NSImage]()
     private var screenID: NSNumber?
+    private var tap: PawTap?
+    private var wasDown = false
+    private var leftClicks = CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
     private var previousRunning = false
     private var menu: NSMenu!
     private var pauseItem: NSMenuItem!
@@ -66,7 +76,15 @@ final class TigerController: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        guard sprites.count == pets.count * 8 * Pose.allCases.reduce(0,{$0+$1.count}) else {
+        let press = resource.appendingPathComponent("press")
+        for species in pets {
+            for frame in 0..<PawTap.frameCount {
+                let key = String(format: "%@_%02d", species, frame)
+                sprites[key] = NSImage(contentsOf: press.appendingPathComponent(key + ".png"))
+            }
+        }
+        let normalCount = 8 * Pose.allCases.reduce(0,{$0+$1.count})
+        guard sprites.count == pets.count * (normalCount + PawTap.frameCount) else {
             showError("Some pet animation frames are missing. Rebuild the app from the complete folder."); return
         }
         let defaults = UserDefaults.standard
@@ -87,6 +105,7 @@ final class TigerController: NSObject, NSApplicationDelegate {
         spriteView.frame = NSRect(x:0,y:0,width:size,height:size)
         position = safePosition(near: NSEvent.mouseLocation)
         window.setFrameOrigin(CGPoint(x:position.x-size/2,y:position.y-size/2))
+        resetClickState()
         makeMenu()
         window.orderFrontRegardless()
         timer = Timer(timeInterval: 1/60, repeats: true) { [weak self] _ in self?.tick() }
@@ -150,8 +169,9 @@ final class TigerController: NSObject, NSApplicationDelegate {
     @objc private func togglePause() {
         paused.toggle();pauseItem.title=paused ? "Resume TigerTrail":"Pause & Hide"
         if paused {window.orderOut(nil)} else {
-            let now=CACurrentMediaTime();position=safePosition(near:NSEvent.mouseLocation);velocity = .zero
+            let now=CACurrentMediaTime();position=safePosition(near:NSEvent.mouseLocation)
             lastTime=now;lastMovement=now;lastMouse=NSEvent.mouseLocation;state = .idle; stateStart=now
+            resetClickState()
             tick();window.orderFrontRegardless()
         }
     }
@@ -171,6 +191,21 @@ final class TigerController: NSObject, NSApplicationDelegate {
     private func change(_ pose:Pose,_ time:Double) {
         if pose != state { state=pose;stateStart=time;lastFrameKey="" }
     }
+    private func resetClickState() {
+        tap = nil
+        wasDown = NSEvent.pressedMouseButtons & 1 != 0
+        leftClicks = CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
+        previousRunning = false
+    }
+    private func display(_ key: String, mirrored: Bool = false, inverted: Bool = false) {
+        if key != lastFrameKey || mirrored != spriteView.mirrored || inverted != spriteView.inverted {
+            spriteView.mirrored = mirrored
+            spriteView.inverted = inverted
+            spriteView.sprite = sprites[key]
+            lastFrameKey = key
+        }
+        window.setFrameOrigin(CGPoint(x:position.x-size/2,y:position.y-size/2))
+    }
     private func tick() {
         if paused { return }
         let now=CACurrentMediaTime(), dt=min(0.05,max(0.001,now-lastTime));lastTime=now
@@ -181,22 +216,46 @@ final class TigerController: NSObject, NSApplicationDelegate {
         let screen=NSScreen.screens.first(where:{$0.frame.contains(mouse)})
         let id=screen?.deviceDescription[NSDeviceDescriptionKey(rawValue:"NSScreenNumber")] as? NSNumber
         if (id != screenID && screenID != nil) || length(difference(mouse,position))>1300 || !NSScreen.screens.contains(where:{$0.frame.insetBy(dx:-60,dy:-60).contains(position)}) {
-            position=safePosition(near:mouse);velocity = .zero
+            position=safePosition(near:mouse)
         }
         screenID=id
-        let delta=difference(mouse,position),dist=length(delta), gap=max(26,size*0.34)
-        if dist>gap+4 { facing=direction(delta) }
-        let needsRun=dist>gap+6
-        let desiredSpeed=needsRun ? min(chaseSpeed,max(85,(dist-gap)*7)) : CGFloat(0)
-        let target=dist>0.001 ? CGPoint(x:delta.x/dist*desiredSpeed,y:delta.y/dist*desiredSpeed):.zero
-        let ease=CGFloat(1-exp(-12*dt))
-        velocity.x += (target.x-velocity.x)*ease;velocity.y += (target.y-velocity.y)*ease
-        position.x += velocity.x*CGFloat(dt);position.y += velocity.y*CGFloat(dt)
-        if let screen {
-            let f=screen.frame; let half=size * 0.30
-            position.x=min(f.maxX-half,max(f.minX+half,position.x));position.y=min(f.maxY-half,max(f.minY+half,position.y))
+        // Polling is read-only. The counter catches clicks shorter than a tick.
+        let down = NSEvent.pressedMouseButtons & 1 != 0
+        let clicks = CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
+        let bounds = screen?.frame ?? .infinite
+        if clicks != leftClicks || (down && !wasDown) {
+            tap = PawTap(now: now, mouse: mouse, position: position, screen: bounds, size: size)
         }
-        let running=needsRun || length(velocity)>45
+        leftClicks = clicks
+        wasDown = down
+        if let sample = tap?.sample(now: now, down: down, mouse: mouse, screen: bounds, size: size) {
+            position = sample.center
+            previousRunning = false
+            lastMovement = now
+            change(.idle, now)
+            display(String(format: "%@_%02d", pet, sample.frame),
+                    mirrored: sample.mirrored, inverted: sample.inverted)
+            return
+        }
+        tap = nil
+        let delta=difference(mouse,position), dist=length(delta)
+        let gap=max(14,size*0.24)
+        if dist>gap+1 { facing=direction(delta) }
+        // Follow the nearest point on the clearance circle without overshooting.
+        let travel=max(0,dist-gap)/max(dist,0.001)
+        var target=CGPoint(x:position.x+delta.x*travel,y:position.y+delta.y*travel)
+        if let screen {
+            let f=screen.frame, half=size*0.30
+            target.x=min(f.maxX-half,max(f.minX+half,target.x))
+            target.y=min(f.maxY-half,max(f.minY+half,target.y))
+        }
+        let offset=difference(target,position), distance=length(offset)
+        let running=distance>2
+        // Speed controls response time. Limit trailing distance during fast swipes.
+        let response=1-exp(-Double(chaseSpeed)/22*dt)
+        let fraction=distance<0.5 ? 1 : max(CGFloat(response),1-44/distance)
+        position.x += offset.x*fraction
+        position.y += offset.y*fraction
         if running { change(.run,now) }
         else if previousRunning && now-lastMovement<1.3 { change(.pounce,now) }
         else if state == .pounce && now-stateStart<0.4 { /* finish hop */ }
@@ -205,12 +264,16 @@ final class TigerController: NSObject, NSApplicationDelegate {
         previousRunning=running
         let frame=Int(max(0,now-stateStart)*state.fps)%state.count
         let key=String(format:"%@_%d_%02d",state.rawValue,facing,frame)
-        if key != lastFrameKey {spriteView.sprite=sprites[pet+"/"+key];lastFrameKey=key}
-        window.setFrameOrigin(CGPoint(x:position.x-size/2,y:position.y-size/2))
+        display(pet + "/" + key)
     }
 }
-let app=NSApplication.shared
-app.setActivationPolicy(.accessory)
-let controller=TigerController()
-app.delegate=controller
-app.run()
+@main
+enum TigerTrail {
+    static func main() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        let controller = TigerController()
+        app.delegate = controller
+        withExtendedLifetime(controller) { app.run() }
+    }
+}

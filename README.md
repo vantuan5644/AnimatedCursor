@@ -6,7 +6,7 @@
 
 Seven selectable desktop pets: Tater, plus a kitten and a tiger in each of Chibi, Storybook and 3D styles, that run toward your ordinary mouse pointer, pounce when they catch up, blink and fall asleep when you stop moving. It is a desktop companion, not a replacement for the system cursor. The mouse pointer stays normal and the pet's transparent overlay is designed to let clicks, dragging and scrolling pass through.
 
-The six earlier designs are independently designed procedural 3D and illustrated vector artwork. With Tater, the app contains 1,904 transparent 144 × 144 PNG frames in total (272 per design), eight viewing directions, and four poses each (idle, run, pounce, sleep). Tater uses an original custom pet atlas; original artwork is not regenerated or recolored. Horizontal running and pouncing use source animation strips. The source has directional gaze but not separate vertical running strips, so vertical travel uses look poses with a gentle bob. A closed-eye reaction pose is reused for naps. No reference-product artwork or implementation is bundled. There is no audio, telemetry, account, network request during runtime, mouse event injection, startup service or kernel extension.
+The six earlier designs are independently designed procedural 3D and illustrated vector artwork. With Tater, the app contains 1,904 transparent 144 × 144 PNG frames for the shared animations (272 per design), eight viewing directions, and four poses each (idle, run, pounce, sleep). Tater’s shared poses use an original custom pet atlas. Horizontal running and pouncing use source animation strips. The source has directional gaze but not separate vertical running strips, so vertical travel uses look poses with a gentle bob. A closed-eye reaction pose is reused for naps. No reference-product artwork or implementation is bundled. There is no audio, telemetry, account, network request during runtime, mouse event injection, startup service or kernel extension.
 
 ## Get the source
 
@@ -30,6 +30,14 @@ Native Swift / AppKit source; no Python or third-party cursor manager is require
    Apple Command Line Tools are needed. If the script says they are unavailable, run `xcode-select --install`, complete Apple's installation, then rerun the build command.
 4. The script compiles, locally signs, verifies and opens `TigerTrail.app` next to this README.
 5. Look for 🐯 in the menu bar. Choose pet → Tater • Original, or Tiger/Black kitten in Chibi, Storybook or 3D, then choose size, chase speed, Pause & Hide, or Quit TigerTrail. You can move the built app into Applications if desired.
+
+The default pet size is Small (72 points). Choose **Pet size** in the menu bar to change it. TigerTrail remembers your selection.
+
+**Left-click paw press** — On macOS, the pet raises a paw, taps the pointer tip, holds on during drags and pulls back when you release. Near the top of the screen it reaches up from below. The panel stays click-through. The app reads the left-button state and click count without recording clicks or sending mouse events.
+
+![Four pet designs demonstrating the new paw press in slow motion](preview/Paw-press.gif)
+
+The preview slows down the 15 new frames per pet. The 105 extra PNGs in `assets/press` are bundled with the Mac build. Tater uses the atlas’s downward gaze with a new animated body and paws. The illustrated and 3D designs use new poses in their respective renderers.
 
 To build without launching: `bash macOS/build.sh --no-open`. It does not require sudo or changing macOS security settings. It does not modify the system cursor or start automatically after reboot. Quit the menu-bar app or remove TigerTrail.app to stop using it. If the pet distracts you, use Pause & Hide.
 
@@ -63,7 +71,8 @@ Validation performed: all 1,904 RGBA frames checked; five motion tests pass; Qt 
 - `adapt_tater.py`: deterministic extraction and frame adaptation from a compatible local Tater atlas at `source_art/Tater-atlas.png`. The seven ready-to-use pet sprite sets are bundled; the original personal atlas is not included in the public repository and is not required for installation.
 - `render_chibi.py`: original separate Chibi sprite generator (shorter anatomy, round feline features).
 - `render_2d.py`: original SVG storybook sprite generator (requires CairoSVG and Pillow to regenerate art).
-- `macOS/TigerTrail.swift`: native Mac app.
+- `render_press.py` regenerates the macOS press frames with NumPy, Pillow and CairoSVG. It uses the bundled Tater texture.
+- `macOS/TigerTrail.swift` and `macOS/PawTap.swift` implement the native Mac app. From the repo root, test playback and toe alignment with `xcrun swiftc macOS/PawTap.swift macOS/tests/PawTapTests.swift -o /tmp/tigertrail-paw-tests && /tmp/tigertrail-paw-tests`.
 - `portable/motion.py` and `portable/tigertrail.py`: shared starter for Linux and Windows. Run motion tests with `cd portable && python -m unittest -v test_motion.py`.
 - `preview/make_preview.py`: demo animation generator.
 

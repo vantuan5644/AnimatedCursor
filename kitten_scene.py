@@ -9,9 +9,12 @@ NOSE=np.array([145.,92.,105.])
 IRIS=np.array([230.,193.,92.])
 PUPIL=np.array([16.,15.,22.])
 SHINE=np.array([255.,251.,241.])
-def kitten_scene(state,t,orient_y):
+def kitten_scene(state,t,orient_y,press=None):
     a=math.tau*t;run=state=='run';hop=state=='pounce';sleep=state=='sleep'
     bob=.055*(1-math.cos(2*a)) if run else .018*math.sin(a)
+    if press:
+        reach, arc, spread, dip, _ = press
+        bob = -dip * .025
     if hop:bob=.43*math.sin(math.pi*t)
     if sleep:bob=-.12+.024*math.sin(a)
     out=[]
@@ -41,9 +44,18 @@ def kitten_scene(state,t,orient_y):
         if sleep:y*=.75;x*=1.1
         hip=np.array([x,y,.48+bob]);paw=np.array([x,y+stride,.105+lift+bob*.24])
         if sleep:hip[2]=.31;paw[2]=.09
+        if press and i == 1:
+            # Reach toward the camera, raising the wrist before planting it.
+            paw[0] += (.61-x)*reach + .26*arc
+            paw[1] += (-1.37-y)*reach - .43*arc
+            paw[2] = .14 + .38*arc - .03*spread
         v=hip-paw
         ell((hip+paw)/2,(.128,np.linalg.norm(v)*.62,.125),FUR,'',orient_y(v))
-        ell(paw,(.15,.23,.107),PAW)
+        if press and i == 1:
+            ell(paw,(.18+.035*spread,.26,.12-.02*spread),PAW)
+            for toe in (-1,0,1):
+                ell(paw+[toe*(.105+.02*spread),-.20,.01],(.087,.11,.08),FUR)
+        else: ell(paw,(.15,.23,.107),PAW)
     # Slightly elongated torso and oversized kitten head.
     ell((0,.10,.50+bob),(.43,.70,.43),FUR)
     ell((0,-.33,.56+bob),(.34,.32,.33),CHEEK)
@@ -69,7 +81,7 @@ def kitten_scene(state,t,orient_y):
         x=s*.168
         ell((x,hy-.414,hz-.135),(.205,.115,.145),CHEEK)
     ell((0,hy-.471,hz-.205),(.155,.085,.07),FUR)
-    blink=sleep or (state=='idle' and .49<t<.7)
+    blink=(press is not None and spread >= .8) or sleep or (state=='idle' and .49<t<.7)
     for s in [-1,1]:
         x=s*.21;ey=hy-.433;ez=hz+.04
         ell((x,ey,ez),(.134,.067,.023 if blink else .128),PUPIL)
