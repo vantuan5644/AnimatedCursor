@@ -1,0 +1,7 @@
+.DS_Store
+*.app/
+.TigerTrail-build.*/
+.venv/
+__pycache__/
+*.py[cod]
+/source_art/

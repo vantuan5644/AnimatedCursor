@@ -1,0 +1,16 @@
+{
+  "size": 144,
+  "directions": 8,
+  "states": {
+    "idle": 12,
+    "run": 8,
+    "pounce": 8,
+    "sleep": 6
+  },
+  "fps": {
+    "idle": 6,
+    "run": 14,
+    "pounce": 20,
+    "sleep": 3
+  }
+}
