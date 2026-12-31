@@ -1,6 +1,8 @@
 """Coordinate-independent chase simulation. Screen coordinates y increase downward."""
 import math
 from dataclasses import dataclass
+DEFAULT_SIZE = 72
+DEFAULT_SPEED = 550
 COUNTS={"idle":12,"run":8,"pounce":8,"sleep":6}
 FPS={"idle":6,"run":14,"pounce":20,"sleep":3}
 @dataclass
@@ -20,7 +22,7 @@ class Motion:
     def reset(self,x,y):
         self.x=x+55;self.y=y+45;self.vx=self.vy=0;self.last_x=x;self.last_y=y
         self.state="idle"; self.state_start=self.last_move=self.time;self.running=False
-    def step(self,mx,my,dt,size=88,speed=550):
+    def step(self,mx,my,dt,size=DEFAULT_SIZE,speed=DEFAULT_SPEED):
         dt=max(.001,min(.05,dt));self.time+=dt
         if math.hypot(mx-self.last_x,my-self.last_y)>1.3:self.last_move=self.time
         self.last_x,self.last_y=mx,my

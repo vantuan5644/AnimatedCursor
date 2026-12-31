@@ -2,7 +2,7 @@
 """Windows + Linux X11 companion. Keeps the actual OS mouse cursor intact."""
 import os, platform, sys, time, ctypes
 from pathlib import Path
-from motion import Motion, COUNTS
+from motion import Motion, COUNTS, DEFAULT_SIZE, DEFAULT_SPEED
 if platform.system()=="Linux" and os.environ.get("XDG_SESSION_TYPE","").lower()=="wayland":
     sys.exit("TigerTrail requires a Linux X11 session. Wayland does not expose a standard global pointer position or unrestricted desktop overlays. Log in to an Xorg/X11 session for this preview.")
 from PySide6.QtCore import Qt, QTimer, QRect
@@ -20,7 +20,6 @@ class Overlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating,True)
         self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose,False)
         self.sprite=None
-        self.resize(88,88)
     def paintEvent(self,_):
         if self.sprite is None:return
         painter=QPainter(self);painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
@@ -40,7 +39,13 @@ class ControlsWindow(QWidget):
         event.accept();QApplication.instance().quit()
 class Control:
     def __init__(self,app):
-        self.app=app;self.overlay=Overlay();self.speed=550;self.size=88;self.paused=False;self.pet="tater"
+        self.app = app
+        self.pet = "tater"
+        self.size = DEFAULT_SIZE
+        self.speed = DEFAULT_SPEED
+        self.paused = False
+        self.overlay = Overlay()
+        self.overlay.resize(self.size, self.size)
         self.motion=Motion();p=QCursor.pos();self.motion.reset(p.x(),p.y())
         self.sprites={species+"/"+p.stem:QPixmap(str(p)) for species,folder in [("tiger",ROOT/"assets"),("kitten",ROOT/"assets"/"kitten"),("tiger_2d",ROOT/"assets"/"tiger_2d"),("kitten_2d",ROOT/"assets"/"kitten_2d"),("tiger_chibi",ROOT/"assets"/"tiger_chibi"),("kitten_chibi",ROOT/"assets"/"kitten_chibi"),("tater",ROOT/"assets"/"tater")] for p in folder.glob("*.png")}
         if len(self.sprites)!=7*sum(COUNTS.values())*8 or any(p.isNull() for p in self.sprites.values()):
@@ -48,7 +53,7 @@ class Control:
         self.last=time.monotonic();self.last_screen=None;self.prev=None
         self.tray=None;self.controls=None
         if QSystemTrayIcon.isSystemTrayAvailable():
-            self.tray=QSystemTrayIcon(QIcon(self.sprites["tater/idle_0_00"]),app)
+            self.tray=QSystemTrayIcon(QIcon(self.sprites[self.pet+"/idle_0_00"]),app)
             self.tray.setToolTip("TigerTrail • menu")
             self.menu=QMenu();self.pause_action=self.menu.addAction("Pause & Hide",self.pause)
             pets=self.menu.addMenu("Choose pet")

@@ -1,6 +1,6 @@
 # TigerTrail 🐯
 
-Pick one of seven desktop pets to chase your cursor, pounce and fall asleep. On macOS, your pet also reacts to clicks, drags and scrolling.
+Choose from seven desktop pets. The default is Tater at Small size (72) and Playful speed. On macOS, your pet also reacts to clicks, drags and scrolling.
 
 ![Tater chasing the cursor](preview/Tater-preview.gif)
 
