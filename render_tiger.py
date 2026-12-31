@@ -25,7 +25,7 @@ def orient_y(v):
     if np.linalg.norm(x)<1e-5:x=np.array([1.,0.,0.])
     x=x/np.linalg.norm(x);z=np.cross(x,y)
     return np.stack([x,y,z],axis=1)
-def scene(state,t,press=None):
+def scene(state,t,press=None,reaction=None):
     a=2*math.pi*t; run=state=='run'; hop=state=='pounce'; sleep=state=='sleep'
     bob=(.09*(1-math.cos(2*a)) if run else .025*math.sin(a))
     if press:
@@ -56,14 +56,17 @@ def scene(state,t,press=None):
         if sleep: y*=.82; x*=1.1
         hip=np.array([x,y,.62+bob]); paw=np.array([x,y+stride,.15+lift+bob*.25])
         if sleep: hip[2]=.37;paw[2]=.13
-        if press and i == 1:
+        active_paw = press and (reaction.moves(i) if reaction else i == 1)
+        if active_paw:
             # Reach toward the camera, raising the wrist before planting it.
-            paw[0] += (.61-x)*reach + .26*arc
+            side = 1 if i == 1 else -1
+            sweep = reaction.sweep / 33 if reaction else 0
+            paw[0] += (.61*side-x)*reach + side*(.26*arc+sweep)
             paw[1] += (-1.37-y)*reach - .43*arc
             paw[2] = .14 + .38*arc - .03*spread
         v=hip-paw
         ell((hip+paw)/2,(.16,np.linalg.norm(v)*.60,.15),ORANGE,'leg',orient_y(v))
-        if press and i == 1:
+        if active_paw:
             ell(paw,(.22+.04*spread,.28,.14-.03*spread),CREAM,'paw')
             for toe in (-1,0,1):
                 ell(paw+[toe*(.13+.03*spread),-.20,.01],(.106,.117,.10),CREAM)
@@ -73,6 +76,7 @@ def scene(state,t,press=None):
     ell((0,.16,.63+bob),(.53,.83,.51),ORANGE,'body')
     ell((0,-.39,.62+bob),(.40,.38,.39),CREAM)
     hy=-.74-(.13*math.sin(math.pi*t) if hop else 0); hz=1.00+bob-(.23 if sleep else 0)
+    head_start = len(s)
     ell((0,hy,hz),(.65,.61,.58),ORANGE,'head')
     # Round ears rather than cat points
     for x in [-.47,.47]:
@@ -94,6 +98,8 @@ def scene(state,t,press=None):
     ell((0,hy-.635,hz-.135),(.115,.062,.072),PINK)
     ell((0,hy-.683,hz-.116),(.037,.018,.014),WHITE)
     for x in [-.084,.084]:ell((x,hy-.626,hz-.245),(.073,.027,.026),DARK)
+    if reaction:
+        reaction.tilt_head(s, head_start, hy, hz)
     return s
 def material(name,q,col):
     x,y,z=np.moveaxis(q,-1,0); stripe=np.zeros_like(x,dtype=bool)
@@ -112,7 +118,7 @@ def material(name,q,col):
     if name=='body':
         belly=(z<-.60)&(y<.65);colors[belly]=CREAM
     return colors
-def render(state,t,direction,species="tiger",press=None):
+def render(state,t,direction,species="tiger",press=None,reaction=None):
     from kitten_scene import kitten_scene
     # theta 0 = down; positive angle rotates local forward (-Y) toward right
     theta=direction*math.pi/4
@@ -120,7 +126,7 @@ def render(state,t,direction,species="tiger",press=None):
     depth=np.full((R,R),np.inf)
     rgb=np.zeros((R,R,3),dtype=np.float64)
     alpha=np.zeros((R,R),dtype=np.float64)
-    for center,radii,col,mat,ori in (kitten_scene(state,t,orient_y,press) if species=="kitten" else scene(state,t,press)):
+    for center,radii,col,mat,ori in (kitten_scene(state,t,orient_y,press,reaction) if species=="kitten" else scene(state,t,press,reaction)):
         center=rot@center;ori=rot@ori
         rel=(ORIGIN-center)@ori/radii; dire=(D@ori)/radii
         aa=np.dot(dire,dire); bb=2*np.sum(rel*dire,axis=-1); cc=np.sum(rel*rel,axis=-1)-1

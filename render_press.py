@@ -20,12 +20,12 @@ KEYS = [
 ]
 
 
-def foreleg(c, cat, key, scale):
+def foreleg(c, cat, key, scale, sweep=0):
     reach, lift, spread, dip, _ = key
     # The arm is layered behind the cheeks. Compensate for each artist's viewBox.
     x = (92-72)/scale+72
     y = (122-72)/scale+72
-    x = 89+(x-89)*reach+9*lift
+    x = 89+(x-89)*reach+9*lift+sweep
     y = 105+(y-105)*reach-17*lift
     width = 10+2*reach+2*spread
     height = 8+lift-1.5*spread
@@ -44,14 +44,32 @@ def foreleg(c, cat, key, scale):
     </g>'''
 
 
-def tater(key, face):
+def tater(key, face, reaction=None):
     # The supplied downward gaze is the head texture. Build a new articulated
     # torso, tail, bracing paw, striped reaching arm and three separate toes.
     r, lift, spread, dip, swing = key
     x, y = 91 + r + 10*lift, 110 + 6*r - 23*lift
+    if reaction: x += reaction.sweep
     elbow = 94 + 7*lift + 4*r
     toes = ''.join(f'<ellipse cx="{i*(7.3+spread)}" cy="{1-abs(i)}" rx="5.9" ry="{6.3-abs(i)*.7}" fill="url(#toe)"/>'
                    for i in (-1, 1, 0))
+    angle = reaction.angle if reaction else r*4-lift*5
+    arm = f'''    <path d="M81 82 Q{elbow-18} {y-4} {x-10} {y} Q{x} {y+8} {x+10} {y} Q{elbow+10} {y-12} 99 80Z" fill="url(#fur)"/>
+    <path d="M{x+10} {y-15} q-6 5 -16 5 q9 3 16 0 M{x+10} {y-8} q-4 3 -10 4 q7 2 10 0" fill="#603319"/>
+'''
+    paw = f'''    <g transform="translate({x} {y+spread}) scale({1+.12*spread} {1-.16*spread})">
+      <ellipse cy="-2" rx="12" ry="9" fill="url(#toe)"/>{toes}
+    </g>'''
+    brace = f'''    <rect x="40" y="76" width="21" height="35" rx="10" fill="url(#fur)"/>
+    <path d="M40 91 Q48 98 57 97 Q47 101 40 96 M40 99 Q46 104 53 104 Q47 107 40 104" fill="#61351b"/>
+    <g transform="translate(50 110) scale(.94 .95)">{toes}</g>
+'''
+    if reaction and reaction.alternate:
+        def mirror(piece):
+            return f'<g transform="translate(144 0) scale(-1 1)">{piece}</g>'
+        brace, arm, paw = map(mirror, (brace, arm, paw))
+    if reaction and reaction.both:
+        brace = f'<g transform="translate(144 0) scale(-1 1)">{arm}{paw}</g>'
     return f'''
     <defs>
       <clipPath id="head"><path d="M18 0H121V65Q111 83 90 91Q71 99 53 91Q34 82 18 65Z"/></clipPath>
@@ -64,17 +82,12 @@ def tater(key, face):
     </g>
     <ellipse cx="71" cy="91" rx="31" ry="24" fill="url(#fur)"/>
     <ellipse cx="71" cy="94" rx="21" ry="20" fill="url(#toe)"/>
-    <rect x="40" y="76" width="21" height="35" rx="10" fill="url(#fur)"/>
-    <path d="M40 91 Q48 98 57 97 Q47 101 40 96 M40 99 Q46 104 53 104 Q47 107 40 104" fill="#61351b"/>
-    <g transform="translate(50 110) scale(.94 .95)">{toes}</g>
-    <path d="M81 82 Q{elbow-18} {y-4} {x-10} {y} Q{x} {y+8} {x+10} {y} Q{elbow+10} {y-12} 99 80Z" fill="url(#fur)"/>
-    <path d="M{x+10} {y-15} q-6 5 -16 5 q9 3 16 0 M{x+10} {y-8} q-4 3 -10 4 q7 2 10 0" fill="#603319"/>
-    <g transform="translate({r*2} {dip-4}) rotate({r*4-lift*5} 72 83)" clip-path="url(#head)">
+    {brace}
+    {arm}
+    <g transform="translate({r*2} {dip-4}) rotate({angle} 72 83)" clip-path="url(#head)">
       <image width="144" height="144" xlink:href="{face}"/>
     </g>
-    <g transform="translate({x} {y+spread}) scale({1+.12*spread} {1-.16*spread})">
-      <ellipse cy="-2" rx="12" ry="9" fill="url(#toe)"/>{toes}
-    </g>'''
+    {paw}'''
 
 
 def main():

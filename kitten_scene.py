@@ -9,7 +9,7 @@ NOSE=np.array([145.,92.,105.])
 IRIS=np.array([230.,193.,92.])
 PUPIL=np.array([16.,15.,22.])
 SHINE=np.array([255.,251.,241.])
-def kitten_scene(state,t,orient_y,press=None):
+def kitten_scene(state,t,orient_y,press=None,reaction=None):
     a=math.tau*t;run=state=='run';hop=state=='pounce';sleep=state=='sleep'
     bob=.055*(1-math.cos(2*a)) if run else .018*math.sin(a)
     if press:
@@ -44,14 +44,17 @@ def kitten_scene(state,t,orient_y,press=None):
         if sleep:y*=.75;x*=1.1
         hip=np.array([x,y,.48+bob]);paw=np.array([x,y+stride,.105+lift+bob*.24])
         if sleep:hip[2]=.31;paw[2]=.09
-        if press and i == 1:
+        active_paw = press and (reaction.moves(i) if reaction else i == 1)
+        if active_paw:
             # Reach toward the camera, raising the wrist before planting it.
-            paw[0] += (.61-x)*reach + .26*arc
+            side = 1 if i == 1 else -1
+            sweep = reaction.sweep / 33 if reaction else 0
+            paw[0] += (.61*side-x)*reach + side*(.26*arc+sweep)
             paw[1] += (-1.37-y)*reach - .43*arc
             paw[2] = .14 + .38*arc - .03*spread
         v=hip-paw
         ell((hip+paw)/2,(.128,np.linalg.norm(v)*.62,.125),FUR,'',orient_y(v))
-        if press and i == 1:
+        if active_paw:
             ell(paw,(.18+.035*spread,.26,.12-.02*spread),PAW)
             for toe in (-1,0,1):
                 ell(paw+[toe*(.105+.02*spread),-.20,.01],(.087,.11,.08),FUR)
@@ -60,6 +63,7 @@ def kitten_scene(state,t,orient_y,press=None):
     ell((0,.10,.50+bob),(.43,.70,.43),FUR)
     ell((0,-.33,.56+bob),(.34,.32,.33),CHEEK)
     hy=-.60-(.16*math.sin(math.pi*t) if hop else 0); hz=.86+bob-(.19 if sleep else 0)
+    head_start = len(out)
     ell((0,hy,hz),(.53,.50,.49),FUR)
     # Pointed ears made as overlapping, tapering rounded volumes.
     for s in [-1,1]:
@@ -98,4 +102,6 @@ def kitten_scene(state,t,orient_y,press=None):
             q=np.array([s*.285,hy-.450,hz-.14+j*.043])
             v=np.array([s*.18,-.032,j*.033]);o=orient_y(v)
             ell(q+v*.5,(.011,np.linalg.norm(v)*.54,.011),CHEEK,'',o)
+    if reaction:
+        reaction.tilt_head(out, head_start, hy, hz)
     return out

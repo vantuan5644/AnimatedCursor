@@ -13,7 +13,7 @@ PALETTES={
  'tiger':dict(ink='#694232',body='#eda257',head='#f6b464',light='#fbda9c',shade='#cf763d',cream='#fff2d4',accent='#df855d',inner='#eaac95',stripe='#85533f',eye='#492d2d',shine='#fff8e5'),
  'kitten':dict(ink='#2e2938',body='#514e62',head='#605c71',light='#928da1',shade='#424053',cream='#c8bdcf',accent='#da9bac',inner='#bf8c9a',stripe='#514e64',eye='#403443',shine='#fff5de'),
 }
-def svg(pet, state, frame, direction, press=None):
+def svg(pet, state, frame, direction, press=None, reaction=None):
     n=COUNTS[state];t=frame/n;a=math.tau*t;c=PALETTES[pet];cat=pet=='kitten'
     run=state=='run';pounce=state=='pounce';sleep=state=='sleep'
     bounce=(-4.8*(1-math.cos(2*a))/2 if run else -1.1*math.sin(a))
@@ -104,10 +104,17 @@ def svg(pet, state, frame, direction, press=None):
             path('M46,78 Q48,70 56,68 L61,79 Q55,82 48,85 Z',c['stripe'])
             path('M96,77 Q94,70 87,68 L81,79 Q90,82 97,85 Z',c['stripe'])
         else:path('M60,94 Q72,88 83,93 Q88,99 83,104 Q71,109 62,104 Z',c['light'],extra='opacity=".42"')
-        paw(55,105,0,4*max(0,stride),False)
+        if reaction and (reaction.both or reaction.alternate):
+            add(f'<g transform="translate(144 0) scale(-1 1)">{leg}</g>')
+        else:
+            paw(55,105,0,4*max(0,stride),False)
         if press:
-            add(leg)
-            group(f'translate({3*reach} {dip}) rotate({5*reach-6*lift} 72 86)')
+            if reaction and reaction.alternate:
+                paw(89,105)
+            else:
+                add(leg)
+            angle = reaction.angle if reaction else 5*reach-6*lift
+            group(f'translate({3*reach} {dip}) rotate({angle} 72 {76 if reaction else 86})')
         else:
             paw(89,105,0,4*max(0,-stride),False)
         # head silhouette and ears

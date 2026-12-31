@@ -15,6 +15,7 @@ func direction(_ vector: CGPoint) -> Int {
 }
 final class SpriteView: NSView {
     var sprite: NSImage? { didSet { needsDisplay = true } }
+    var cell: Int?
     var mirrored = false
     var inverted = false
     override var isOpaque: Bool { false }
@@ -26,7 +27,10 @@ final class SpriteView: NSView {
         transform.translateX(by: mirrored ? bounds.width : 0, yBy: inverted ? bounds.height : 0)
         transform.scaleX(by: mirrored ? -1 : 1, yBy: inverted ? -1 : 1)
         transform.concat()
-        sprite?.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1)
+        guard let sprite else { return }
+        let side = sprite.size.height
+        let source = cell.map { NSRect(x: CGFloat($0)*side, y: 0, width: side, height: side) } ?? .zero
+        sprite.draw(in: bounds, from: source, operation: .sourceOver, fraction: 1)
     }
 }
 final class TigerController: NSObject, NSApplicationDelegate {
@@ -51,6 +55,9 @@ final class TigerController: NSObject, NSApplicationDelegate {
     private var sprites = [String:NSImage]()
     private var screenID: NSNumber?
     private var tap: PawTap?
+    private var reactions = Reactions()
+    private var rightClicks: UInt32 = 0
+    private var wheelEvents: UInt32 = 0
     private var wasDown = false
     private var leftClicks = CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
     private var previousRunning = false
@@ -83,8 +90,18 @@ final class TigerController: NSObject, NSApplicationDelegate {
                 sprites[key] = NSImage(contentsOf: press.appendingPathComponent(key + ".png"))
             }
         }
+        let strips = resource.appendingPathComponent("reactions")
+        for species in pets {
+            for pose in Reaction.allCases {
+                let key = species + "_" + pose.rawValue
+                if let strip = NSImage(contentsOf: strips.appendingPathComponent(key + ".png")),
+                   strip.size.width == strip.size.height * CGFloat(pose.count) {
+                    sprites[key] = strip
+                }
+            }
+        }
         let normalCount = 8 * Pose.allCases.reduce(0,{$0+$1.count})
-        guard sprites.count == pets.count * (normalCount + PawTap.frameCount) else {
+        guard sprites.count == pets.count * (normalCount + PawTap.frameCount + Reaction.allCases.count) else {
             showError("Some pet animation frames are missing. Rebuild the app from the complete folder."); return
         }
         let defaults = UserDefaults.standard
@@ -193,18 +210,23 @@ final class TigerController: NSObject, NSApplicationDelegate {
     }
     private func resetClickState() {
         tap = nil
+        reactions = Reactions()
+        rightClicks = CGEventSource.counterForEventType(.combinedSessionState, eventType: .rightMouseDown)
+        wheelEvents = CGEventSource.counterForEventType(.combinedSessionState, eventType: .scrollWheel)
         wasDown = NSEvent.pressedMouseButtons & 1 != 0
         leftClicks = CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
         previousRunning = false
     }
-    private func display(_ key: String, mirrored: Bool = false, inverted: Bool = false) {
-        if key != lastFrameKey || mirrored != spriteView.mirrored || inverted != spriteView.inverted {
+    private func display(_ key: String, mirrored: Bool = false, inverted: Bool = false,
+                         cell: Int? = nil, lift: CGFloat = 0) {
+        if key != lastFrameKey || cell != spriteView.cell || mirrored != spriteView.mirrored || inverted != spriteView.inverted {
+            spriteView.cell = cell
             spriteView.mirrored = mirrored
             spriteView.inverted = inverted
             spriteView.sprite = sprites[key]
             lastFrameKey = key
         }
-        window.setFrameOrigin(CGPoint(x:position.x-size/2,y:position.y-size/2))
+        window.setFrameOrigin(CGPoint(x:position.x-size/2,y:position.y-size/2+lift))
     }
     private func tick() {
         if paused { return }
@@ -223,12 +245,21 @@ final class TigerController: NSObject, NSApplicationDelegate {
         let down = NSEvent.pressedMouseButtons & 1 != 0
         let clicks = CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
         let bounds = screen?.frame ?? .infinite
-        if clicks != leftClicks || (down && !wasDown) {
+        let right = CGEventSource.counterForEventType(.combinedSessionState, eventType: .rightMouseDown)
+        let wheel = CGEventSource.counterForEventType(.combinedSessionState, eventType: .scrollWheel)
+        let left = clicks != leftClicks || (down && !wasDown)
+        let reaction = reactions.update(now: now, mouse: mouse, left: left, down: down,
+                                        right: right != rightClicks, scroll: wheel != wheelEvents,
+                                        interval: NSEvent.doubleClickInterval)
+        rightClicks = right
+        wheelEvents = wheel
+        if left {
             tap = PawTap(now: now, mouse: mouse, position: position, screen: bounds, size: size)
         }
         leftClicks = clicks
         wasDown = down
-        if let sample = tap?.sample(now: now, down: down, mouse: mouse, screen: bounds, size: size) {
+        if reaction != nil && !down { tap = nil }
+        if reaction == nil, let sample = tap?.sample(now: now, down: down, mouse: mouse, screen: bounds, size: size) {
             position = sample.center
             previousRunning = false
             lastMovement = now
@@ -237,7 +268,7 @@ final class TigerController: NSObject, NSApplicationDelegate {
                     mirrored: sample.mirrored, inverted: sample.inverted)
             return
         }
-        tap = nil
+        if !down { tap = nil }
         let delta=difference(mouse,position), dist=length(delta)
         let gap=max(14,size*0.24)
         if dist>gap+1 { facing=direction(delta) }
@@ -256,6 +287,15 @@ final class TigerController: NSObject, NSApplicationDelegate {
         let fraction=distance<0.5 ? 1 : max(CGFloat(response),1-44/distance)
         position.x += offset.x*fraction
         position.y += offset.y*fraction
+        if let reaction {
+            lastMovement = now
+            previousRunning = false
+            change(.idle, now)
+            let room = max(0, bounds.maxY - position.y - size/2)
+            display(pet + "_" + reaction.pose.rawValue, cell: reaction.frame,
+                    lift: min(room, size * reaction.height))
+            return
+        }
         if running { change(.run,now) }
         else if previousRunning && now-lastMovement<1.3 { change(.pounce,now) }
         else if state == .pounce && now-stateStart<0.4 { /* finish hop */ }
